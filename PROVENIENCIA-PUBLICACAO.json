@@ -1,0 +1,49 @@
+{
+  "id": "P24",
+  "projeto": "JANUS-CAUSAL",
+  "estado": "candidato; não instalado",
+  "origem": "Inventário R3 v6, 31/12/2026",
+  "sha256_origem": "db31fa9a9b2c3a1bf00653dc67b678cb1fab13e5b18f2c7828ad362651e5d3da",
+  "arquivos_originais": [
+    {
+      "path": "janus_causal/__init__.py",
+      "sha256": "ceeb163eb71006a85db4ad3ff5adb52b8c7592fffeb4daa5825b63b97f07d4d8"
+    },
+    {
+      "path": "janus_causal/app.py",
+      "sha256": "28191a0a0adb6162436227222a60b173d0403fd173c7e6ce6d88504693f48c64"
+    },
+    {
+      "path": "janus_causal/core.py",
+      "sha256": "b945bc9dd1743c496a48c40b7e87d79ab22083de0cb52bf525e8496f696adab2"
+    },
+    {
+      "path": "requirements.txt",
+      "sha256": "5f4570000567e8938ee06dc4a4054c21e16da65705c658b96a7e921ba55d928d"
+    },
+    {
+      "path": "tests/oracle_scipy.py",
+      "sha256": "c6439b24d74a5215208511a362e122b9f98bad662710ad060d48da9a8d120283"
+    },
+    {
+      "path": "tests/smoke_r2.py",
+      "sha256": "18e36b85d835817f91571d917334baeb8170b97ce96db4cfc1f226b4d9427a02"
+    },
+    {
+      "path": "tests/smoke_ui.py",
+      "sha256": "35c9d19c88a12d2b0e9e0a73fe18b67b127b771b0bf1feba9dade9fb6c29af11"
+    },
+    {
+      "path": "tests/test_core.py",
+      "sha256": "7e0cd36e0b24a755b527986657f4e5c751c375c0dd8999bed0e533f061304067"
+    },
+    {
+      "path": "tests/test_r2.py",
+      "sha256": "774d08ac42ec8c6133c4280419c948f8cfaab87ee29aeca9392af2c7d4f32d39"
+    }
+  ],
+  "excluidos_total": 8,
+  "limites": [
+    "Laboratório causal distinto do JANUS de integração visual; nenhuma conclusão causal sobre dados reais."
+  ]
+}
