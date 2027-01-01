@@ -1,33 +1,23 @@
-# JANUS CAUSAL
+# JANUS CAUSAL 0.1.0 — research.causal-study
+P24 do caderno, laboratório causal **distinto de qualquer JANUS de interface**. Desktop local Python/PyQt6; ícone original P24 CROMAVÉU. Nenhum dado real, importação de dataset, intervenção em pessoas/hardware ou decisão externa; somente gerador sintético com verdade conhecida.
 
-**Projeto independente — candidato de desenvolvimento (P24). Não instalado, não homologado como produto final.**
+![Ícone](assets/P24-ICON.png)
 
-## Escopo funcional e arquitetura
+## Abrir
+Duplo clique ABRIR-JANUS-CAUSAL.bat. Python 3.10+, PyQt6 instalado. Verificado Windows Python 3.14 e Qt 6.10.0. NumPy/SciPy são opcionais para o oráculo de QA, não dependências do runtime. Nenhuma instalação automática. Licença do código e distribuição de PyQt6 (GPL/comercial) a revisar pelo autor.
 
-Natureza: Laboratório de causalidade.
+## Fluxo
+1. Pergunta e desenho: escolha variável T (algoritmo ou recurso sintético), hipótese, efeito verdadeiro injetado, efeito do confundidor, ruído, n, semente principal e outra semente, número de reamostragens. Confirme somente simulação. Registrar protocolo SHA256 e estimando; mudar campos exige novo registro.
+2. Comparação: execução via worker, A/B e replicação sob mesmo protocolo com semente distinta. Gráfico do contraste e IC95%, p reamostrado apenas onde pressupostos definidos. Associação bruta separada da estimativa. Cenários com confundidor oculto ou apoio insuficiente não produzem ATE.
+3. Evidência: relatório JSON e recibo hashes; exportação local sem sobrescrever. Sem upload, sem integração automática.
 
-Design e fluxo: Editor de pergunta, variáveis e cenários comparativos, experimentos, medições e evidências, visual de efeito/incerteza; correlação separada de causalidade.
+## Cenários
+A/B independente randomizado, pares sintéticos, confundimento Z observado/oculto, ausência de sobreposição, recurso prévio confundindo efeito direto do algoritmo (beta=0). O desenho é fixado antes dos resultados. Dados devem corresponder ao gerador determinístico e à semente; lista adulterada não produz estimativa causal. Resultados de correlação nunca identificam causalidade automaticamente.
 
-Arquitetura de código e contratos: janus/{study,design,intervention_registry,confounders,estimator,report}; seeds/protocolo/versão e amostra/holdout. Somente dados e experiências seguras, autorizadas.
+QA final: 26/26 testes núcleo; 4/4 comparações amostradas independentes SciPy/NumPy; 3/3 telas desktop Windows em janela não exibida, worker e caso recusado. Não equivale a prova universal de cobertura ou causalidade real. Sem modelo causal externo, análise observacional real, desenho experimental em pessoas, integração HEUREKA/SINERGIA/MRC/AXIOMA/MÉTRON, release/instalador assinado.
 
-Motores, reuso e integrações: HEUREKA, ONÍRIA, MRC, ATLAS, MNEMOS; SINERGIA para interações e ACASO resultados secundários.
+`python -m unittest discover -s tests -p "test_*.py" -v`
+`python -c "import runpy;runpy.run_path('tests/oracle_scipy.py',run_name='__main__')"` (opcional, SciPy/NumPy).
+`python -c "import runpy;runpy.run_path('tests/smoke_ui.py',run_name='__main__')"` (fixture Windows).
+[Arquitetura](documentos/ARQUITETURA.md) · [QA](documentos/HOMOLOGACAO.md) · [Aprendizado](documentos/APRENDIZADO.md)
 
-Etapas/dependências de execução futura: Estudo sintético com causa conhecida > variação isolada > contrafactual com hipóteses > replicação independente.
-
-Testes e critério de aceite: Confundimento, efeito nulo, alteração de recursos versus algoritmo, reexecução determinística, intervalo/incerteza e não extrapolação.
-
-Vistas propostas: P24-T01 Pergunta & desenho  |  P24-T02 Comparação de efeitos  |  P24-T03 Evidência & relatório  |  Índice
-
-## Evidência anterior e limites
-
-Inventário R3 v6, 31/12/2026: R2 46 unitarios (26+20),4 SciPy,3 telas,3 guardas UI; DAG/oracle/replay/OOD
-
-Somente sintetico, confundidor oculto/no overlap sem estimativa; sem decisao real.
-
-Arquivo ZIP candidato original verificado por SHA256; seleção não destrutiva de texto..
-
-## Publicação e dependências
-
-Esta seleção preserva apenas fontes textuais próprias revisadas, testes e fixtures sintéticas identificadas. Exclui executáveis, imagens, dados privados, capturas, provas locais, backups e fornecedores com aprovação pública pendente. Não equivale ao pacote executável completo; executar apenas em ambiente de desenvolvimento auditado. Nenhuma nova suíte foi executada nesta triagem.
-
-- Laboratório causal distinto do JANUS de integração visual; nenhuma conclusão causal sobre dados reais.
