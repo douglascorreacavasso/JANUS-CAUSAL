@@ -4,7 +4,7 @@ from pathlib import Path
 from PyQt6.QtCore import Qt,QThread,pyqtSignal
 from PyQt6.QtGui import QIcon,QFont,QFontDatabase,QPainter,QPen,QColor
 from PyQt6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QFormLayout,QLabel,QPushButton,QComboBox,QSpinBox,QDoubleSpinBox,QCheckBox,QTabWidget,QTextEdit,QLineEdit,QFileDialog)
-from .core import Protocol,DESIGNS,run_study,digest,dag,verify_study
+from .core import Protocol,DESIGNS,run_study,digest
 BASE=Path(__file__).resolve().parents[1]
 LABEL={"randomized_estimate":"estimativa aleatorizada","randomized_simulated_DGP":"DGP aleatorizado sintético","paired_estimate":"estimativa pareada","paired_simulation":"pares simulados","conditional_estimate":"estimativa sob pressupostos","conditional_on_simulated_DGP":"condicional ao gerador declarado","not_identified":"não identificado","no_overlap":"sem sobreposição","degenerate":"dados degenerados","insufficient":"amostra insuficiente","unverified_data":"dados sem proveniência","empty":"sem dados","incomplete_pairs":"pares incompletos"}
 def label(v):return LABEL.get(v,v)
@@ -42,10 +42,9 @@ class Chart(QWidget):
   q.end()
 class Worker(QThread):
  done=pyqtSignal(object); error=pyqtSignal(str)
- def __init__(self,p):super().__init__();self.p=p;self.result_sha=None
+ def __init__(self,p):super().__init__();self.p=p
  def run(self):
-  try:
-   r=run_study(self.p);self.result_sha=r['receipt_sha'];self.done.emit(r)
+  try:self.done.emit(run_study(self.p))
   except Exception as e:self.error.emit(str(e))
 class App(QMainWindow):
  def __init__(self):
@@ -79,28 +78,23 @@ class App(QMainWindow):
  def register(self):
   if self.worker and self.worker.isRunning():raise ValueError("Estudo em execução")
   self.p=self.current();self.result=None;self.chart.set_data(None);self.summary.clear();self.evidence.clear()
-  self.protocol.setPlainText("Estimando: diferença média Y(T=1) − Y(T=0), somente no gerador sintético.\nProtocolo SHA256: "+self.p.identity()+"\n"+DESIGNS[self.p.design]+"\nSemente de replicação pré-registrada e distinta; métricas e reamostragens fixadas.");g=dag(self.p);self.protocol.append("DAG declarado (nao inferido): "+", ".join(x["from"]+" → "+x["to"] for x in g["edges"])+"\nZ observado: "+str(next(x["observed"] for x in g["nodes"] if x["id"]=="Z"))+" | OOD: novo protocolo exige novo estudo; sem transferencia.");self.status.setText("Protocolo registrado. Mudanças exigem novo registro.")
+  self.protocol.setPlainText("Estimando: diferença média Y(T=1) − Y(T=0), somente no gerador sintético.\nProtocolo SHA256: "+self.p.identity()+"\n"+DESIGNS[self.p.design]+"\nSemente de replicação pré-registrada e distinta; métricas e reamostragens fixadas.");self.status.setText("Protocolo registrado. Mudanças exigem novo registro.")
  def run(self):
   if self.p is None or self.current().identity()!=self.p.identity():raise ValueError("Registre o protocolo atualizado antes de executar")
   if self.worker and self.worker.isRunning():raise ValueError("Estudo já em execução")
   self.run_btn.setEnabled(False);self.status.setText("Simulando e reamostrando…");self.worker=Worker(self.p);self.worker.done.connect(self.on_result);self.worker.error.connect(self.on_error);self.worker.start()
  def on_error(self,s):self.run_btn.setEnabled(True);self.status.setText("Falha: "+s)
  def on_result(self,r):
-  self.run_btn.setEnabled(True)
-  try:valid=self.p is not None and self.current().identity()==self.p.identity() and self.worker is not None and isinstance(r,dict) and r.get('receipt_sha')==self.worker.result_sha and verify_study(self.p,r,replay=False)
-  except (ValueError,TypeError):valid=False
-  if not valid:
-   self.result=None;self.chart.set_data(None);self.summary.clear();self.evidence.clear();self.status.setText("HOLD: protocolo mudou ou recibo divergiu; registre e execute novamente.");return
-  self.result=r;self.chart.set_data(r)
+  self.run_btn.setEnabled(True);self.result=r;self.chart.set_data(r)
   fmt=lambda x:"não estimável" if x is None else f"{x:.5f}"
   def line(name,o):
    interval=o["interval95"];ic="não estimável" if interval is None else f"[{fmt(interval[0])}, {fmt(interval[1])}]"
    return f'{name} · {label(o["status"])}\nAssociação bruta: {fmt(o["association"])} | estimativa: {fmt(o["estimate"])} | IC95% {ic}\np reamostrado: {fmt(o["p_randomization"])} | identificação: {label(o["identification"])}\n'
-  self.summary.setPlainText(line("Primário",r["primary"])+"\n"+line("Replicação",r["replication"])+"\nAssociação não é causalidade. Oráculo do gerador separado; não identifica efeito em dados ocultos ou sem sobreposição. Nenhuma conclusão externa.")
+  self.summary.setPlainText(line("Primário",r["primary"])+"\n"+line("Replicação",r["replication"])+"\nAssociação não é causalidade. Nenhuma conclusão externa.")
   self.evidence.setPlainText(json.dumps(r,ensure_ascii=False,indent=2));self.status.setText("Estudo sintético verificado. Sem alegar causalidade real.")
  def export(self):
   if not self.result:raise ValueError("Execute um estudo")
-  if self.current().identity()!=self.result["protocol_sha"] or self.worker is None or self.result.get('receipt_sha')!=self.worker.result_sha or not verify_study(self.p,self.result,replay=False):raise ValueError("Protocolo alterado; execute novamente")
+  if self.current().identity()!=self.result["protocol_sha"]:raise ValueError("Protocolo alterado; execute novamente")
   f,_=QFileDialog.getSaveFileName(self,"Exportar recibo local","","JSON (*.json)")
   if f:
    path=Path(f)

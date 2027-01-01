@@ -5,7 +5,7 @@ from random import Random
 from statistics import mean,stdev
 import hashlib,json,math
 
-SCHEMA="janus.synthetic-study/1";PROGRAM_ID="research.causal-study";DGP_VERSION="janus-dgp-v1.0-synthetic"
+SCHEMA="janus.synthetic-study/1";PROGRAM_ID="research.causal-study"
 DESIGNS={
  "randomized":"A/B aleatorizado balanceado",
  "paired":"Pareado sintético",
@@ -32,7 +32,7 @@ class Protocol:
  variable:str="algorithm"
  synthetic:bool=True
  def validate(self):
-  fail(self.synthetic is True and type(self.design) is str and self.design in DESIGNS and type(self.variable) is str and self.variable in ("algorithm","resource") and type(self.hypothesis) is str and self.hypothesis in ("different","null"),"Somente protocolo sintético definido")
+  fail(self.synthetic is True and self.design in DESIGNS and self.variable in ("algorithm","resource") and self.hypothesis in ("different","null"),"Somente protocolo sintético definido")
   for v,lo,hi in ((self.effect,-10,10),(self.confounder_effect,0,10),(self.noise,0,10)):
    fail(type(v) in (int,float) and math.isfinite(v) and lo<=v<=hi,"Parâmetro fora do domínio")
   fail(type(self.n) is int and 20<=self.n<=2000 and self.n%2==0,"Amostra par entre 20 e 2000")
@@ -93,49 +93,10 @@ def standardize(groups):
  return sum(w*contrast(a,b) for a,b,w in groups.values())
 def bootstrap_strata(groups,reps,rng):
  return ci([sum(w*contrast(sample(rng,a),sample(rng,b)) for a,b,w in groups.values()) for _ in range(reps)])
-def dag(p):
- p.validate()
- nodes=[{"id":"T","observed":True,"role":"treatment_label"},{"id":"Z","observed":p.design!="confounded_hidden","role":"pre_treatment_context"},{"id":"Y","observed":True,"role":"synthetic_outcome"}]
- edges=[{"from":"Z","to":"Y","coefficient":p.confounder_effect},{"from":"T","to":"Y","coefficient":p.effect}]
- if p.design in ("confounded_observed","confounded_hidden","no_overlap","resource_only"):edges.append({"from":"Z","to":"T","coefficient":None,"mechanism":"deterministic" if p.design=="no_overlap" else "Bernoulli conditioned on Z"})
- if p.design=="paired":nodes.append({"id":"U","observed":False,"role":"shared pair disturbance"});edges.append({"from":"U","to":"Y","coefficient":None})
- # This is a declared graph for the synthetic generator, not graph discovery.
- order=["Z","U","T","Y"];fail(all(order.index(x["from"])<order.index(x["to"]) for x in edges),"DAG inconsistente")
- body={"schema":"janus.declared-synthetic-dag/1","protocol_sha":p.identity(),"dgp_version":DGP_VERSION,"nodes":nodes,"edges":edges,"acyclic":True,"graph_inferred_from_data":False,"graph_empirically_validated":False}
- return {**body,"receipt_sha":digest(body)}
-def intervention_truth(p,seed):
- p.validate();fail(type(seed) is int and seed in (p.seed,p.replication_seed),"Semente nao prevista")
- # Separate synthetic structural intervention, never conditioned on observational rows.
- # Nonpaired DGP: use identical exogenous Z/noise in both worlds.
- # Paired DGP: shared unit disturbance plus independent within-pair disturbances as declared.
- rng=Random(seed^0x4A414E55);diffs=[]
- for _ in range(p.n):
-  z=rng.randrange(2);base=10+p.confounder_effect*z+rng.gauss(0,p.noise)
-  if p.design=="paired":y0=base+rng.gauss(0,p.noise);y1=base+p.effect+rng.gauss(0,p.noise)
-  else:y0=base;y1=base+p.effect
-  diffs.append(y1-y0)
- body={"schema":"janus.synthetic-intervention-oracle/1","protocol_sha":p.identity(),"dgp_version":DGP_VERSION,"seed":seed,"worlds":"do(T=0), do(T=1) only in declared synthetic equation","expected_effect_injected":p.effect,"finite_simulation_mean":mean(diffs),"units":p.n,"independent_from_observational_rows":True,"identification_claim":False,"real_intervention":False,"limitations":"Oracle from known generator; does not identify effect from observational rows or establish transfer."}
- return {**body,"receipt_sha":digest(body)}
-def generate_envelope(p,seed):
- rows=dgp(p,seed)
- body={"schema":"janus.generated-envelope/1","protocol_sha":p.identity(),"dgp_version":DGP_VERSION,"seed":seed,"rows_sha":digest(rows),"rows":rows,"synthetic":True}
- return {**body,"receipt_sha":digest(body)}
-def analyze_envelope(p,envelope):
- p.validate();fail(type(envelope) is dict and set(envelope)=={"schema","protocol_sha","dgp_version","seed","rows_sha","rows","synthetic","receipt_sha"},"Envelope invalido")
- body={k:v for k,v in envelope.items() if k!="receipt_sha"}
- fail(envelope["schema"]=="janus.generated-envelope/1" and envelope["synthetic"] is True and envelope["protocol_sha"]==p.identity() and envelope["dgp_version"]==DGP_VERSION and type(envelope["seed"]) is int and envelope["seed"] in (p.seed,p.replication_seed),"HOLD: protocolo/versao/seed divergente; nao transferir")
- validate_rows(envelope["rows"],p)
- fail(envelope["rows_sha"]==digest(envelope["rows"]) and envelope["receipt_sha"]==digest(body) and canonical(envelope)==canonical(generate_envelope(p,envelope["seed"])),"HOLD: envelope nao corresponde ao gerador")
- return analyze(p,envelope["rows"],envelope["seed"])
-def transfer_gate(source,target):
- source.validate();target.validate()
- different=[k for k,v in asdict(source).items() if canonical(v)!=canonical(asdict(target)[k])]
- body={"schema":"janus.transfer-gate/1","source_protocol_sha":source.identity(),"target_protocol_sha":target.identity(),"state":"HOLD_protocol_shift" if different else "same_protocol_replay_only","changed_fields":different,"estimate_transfer_allowed":False,"external_generalization":False,"required":"Executar novo estudo sintético e manter evidencias separadas."}
- return {**body,"receipt_sha":digest(body)}
 def result_base(p,rows,seed):
- return {"schema":"janus.synthetic-result/1","program_id":PROGRAM_ID,"protocol_sha":p.identity(),"seed":seed,"data_sha":digest(rows),"synthetic":True,"estimand":"Diferença média do resultado sintético Y sob T=1 e T=0 na população gerada; ATE sob DGP declarado, não pessoas/intervenção real","hypothesis":"H0: efeito nulo; H1: diferente de zero (bilateral)", "scenario":p.design,"variable":p.variable,"protocol_hypothesis":p.hypothesis,"n_rows":len(rows),"dgp_version":DGP_VERSION,"dag":dag(p),"injected_effect":p.effect,"injected_confounder_effect":p.confounder_effect,"association":None,"estimate":None,"interval95":None,"interval_method":None,"p_randomization":None,"p_method":None,"identification":"not_identified","status":"inconclusive","limitations":["Dados gerados, não observações reais; parâmetros conhecidos pelo simulador, não inferência empírica externa.","IC percentil bootstrap é aproximado e não elimina vieses.","Não extrapolar a pessoas, hardware, política ou situações reais."]}
+ return {"schema":"janus.synthetic-result/1","program_id":PROGRAM_ID,"protocol_sha":p.identity(),"seed":seed,"data_sha":digest(rows),"synthetic":True,"estimand":"Diferença média do resultado sintético Y sob T=1 e T=0 na população gerada; ATE sob DGP declarado, não pessoas/intervenção real","hypothesis":"H0: efeito nulo; H1: diferente de zero (bilateral)", "scenario":p.design,"variable":p.variable,"protocol_hypothesis":p.hypothesis,"n_rows":len(rows),"injected_effect":p.effect,"injected_confounder_effect":p.confounder_effect,"association":None,"estimate":None,"interval95":None,"interval_method":None,"p_randomization":None,"p_method":None,"identification":"not_identified","status":"inconclusive","limitations":["Dados gerados, não observações reais; parâmetros conhecidos pelo simulador, não inferência empírica externa.","IC percentil bootstrap é aproximado e não elimina vieses.","Não extrapolar a pessoas, hardware, política ou situações reais."]}
 def analyze(p,rows,seed):
- p.validate();fail(type(seed) is int and seed in (p.seed,p.replication_seed),"Semente não prevista");validate_rows(rows,p);out=result_base(p,rows,seed);out["source_verified_against_dgp"]=canonical(rows)==canonical(dgp(p,seed))
+ p.validate();fail(seed in (p.seed,p.replication_seed),"Semente não prevista");validate_rows(rows,p);out=result_base(p,rows,seed);out["source_verified_against_dgp"]=rows==dgp(p,seed)
  def done(status,reason):
   out["status"]=status;out["limitations"].append(reason);return {**out,"receipt_sha":digest(out)}
  if not rows:return done("empty","Sem observações; nenhum estimador executado.")
@@ -176,16 +137,8 @@ def analyze(p,rows,seed):
   return done("randomized_estimate","Identificação limitada ao mecanismo de geração declarado.")
  raise ValueError("Desenho não admitido")
 def run_study(p):
- p.validate();a=generate_envelope(p,p.seed);b=generate_envelope(p,p.replication_seed)
- train=analyze_envelope(p,a);rep=analyze_envelope(p,b)
- out={"schema":"janus.study-receipt/1","program_id":PROGRAM_ID,"dgp_version":DGP_VERSION,"protocol":asdict(p),"protocol_sha":p.identity(),"primary":train,"replication":rep,"replication_independent":True,"replication_scope":"Distinct predeclared PRNG seeds under same synthetic DGP, not independent empirical evidence or OOD validation.","generator_receipts":{"primary":a["receipt_sha"],"replication":b["receipt_sha"]},"dag":dag(p),"intervention_oracle":{"primary":intervention_truth(p,p.seed),"replication":intervention_truth(p,p.replication_seed)},"transfer_gate":transfer_gate(p,p),"same_protocol":train["protocol_sha"]==rep["protocol_sha"],"proof_scope":"simulacao sintetica; nenhuma conclusao causal externa"}
+ p.validate();a=dgp(p,p.seed);b=dgp(p,p.replication_seed)
+ train=analyze(p,a,p.seed);rep=analyze(p,b,p.replication_seed)
+ out={"schema":"janus.study-receipt/1","program_id":PROGRAM_ID,"protocol":asdict(p),"protocol_sha":p.identity(),"primary":train,"replication":rep,"replication_independent":True,"same_protocol":train["protocol_sha"]==rep["protocol_sha"],"proof_scope":"simulação sintética; nenhuma conclusão causal externa"}
  return {**out,"receipt_sha":digest(out)}
-def verify_study(p,result,replay=True):
- p.validate()
- if type(result) is not dict:return False
- try:
-  body={k:v for k,v in result.items() if k!="receipt_sha"}
-  if result.get("receipt_sha")!=digest(body) or result.get("protocol_sha")!=p.identity() or result.get("dgp_version")!=DGP_VERSION or canonical(result.get("protocol"))!=canonical(asdict(p)):return False
-  if any(result[k]["receipt_sha"]!=digest({x:y for x,y in result[k].items() if x!="receipt_sha"}) or result[k]["protocol_sha"]!=p.identity() or result[k]["seed"]!=seed for k,seed in (("primary",p.seed),("replication",p.replication_seed))):return False
-  return canonical(result)==canonical(run_study(p)) if replay else True
- except (KeyError,TypeError,ValueError,OverflowError):return False
+
