@@ -31,3 +31,15 @@ Arquivo ZIP candidato original verificado por SHA256; seleção não destrutiva 
 Esta seleção preserva apenas fontes textuais próprias revisadas, testes e fixtures sintéticas identificadas. Exclui executáveis, imagens, dados privados, capturas, provas locais, backups e fornecedores com aprovação pública pendente. Não equivale ao pacote executável completo; executar apenas em ambiente de desenvolvimento auditado. Nenhuma nova suíte foi executada nesta triagem.
 
 - Laboratório causal distinto do JANUS de integração visual; nenhuma conclusão causal sobre dados reais.
+
+## R3 — auditoria descritiva da replicação
+O painel informa a diferença entre estimativas, sobreposição dos intervalos de confiança,
+mesmo sinal e, no recibo, cobertura do efeito injetado. São comparações descritivas de
+duas sementes distintas no mesmo protocolo sintético, não testes formais de concordância,
+nem evidência externa. A comparação é HOLD sem estimativas/intervalos válidos, com
+confundimento oculto, sem sobreposição, em degeneração, entre protocolos diferentes ou
+sementes iguais. O recibo do estudo inclui o resultado comparativo e suas referências
+aos recibos primário e de replicação; replay integral é a verificação forte.
+
+Testes: `python -m unittest discover -s tests -q`. O oráculo SciPy requer a pasta
+`provas` e PYTHONPATH=. O smoke Qt offscreen não utiliza dados reais.

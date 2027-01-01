@@ -96,7 +96,11 @@ class App(QMainWindow):
   def line(name,o):
    interval=o["interval95"];ic="não estimável" if interval is None else f"[{fmt(interval[0])}, {fmt(interval[1])}]"
    return f'{name} · {label(o["status"])}\nAssociação bruta: {fmt(o["association"])} | estimativa: {fmt(o["estimate"])} | IC95% {ic}\np reamostrado: {fmt(o["p_randomization"])} | identificação: {label(o["identification"])}\n'
-  self.summary.setPlainText(line("Primário",r["primary"])+"\n"+line("Replicação",r["replication"])+"\nAssociação não é causalidade. Oráculo do gerador separado; não identifica efeito em dados ocultos ou sem sobreposição. Nenhuma conclusão externa.")
+  c=r["replication_check"]
+  comparison="Comparação descritiva indisponível: identificação/intervalo insuficientes."
+  if c["state"]=="descriptive_only":
+   comparison=f'Diferença de estimativas (replicação - primário): {fmt(c["estimate_difference"])} | sobreposição dos IC: {str(c["interval_overlap"])} | mesmos sinais: {str(c["sign_agreement"])}. Não é teste formal de concordância.'
+  self.summary.setPlainText(line("Primário",r["primary"])+"\n"+line("Replicação",r["replication"])+"\n"+comparison+"\nAssociação não é causalidade. Oráculo do gerador separado; não identifica efeito em dados ocultos ou sem sobreposição. Nenhuma conclusão externa.")
   self.evidence.setPlainText(json.dumps(r,ensure_ascii=False,indent=2));self.status.setText("Estudo sintético verificado. Sem alegar causalidade real.")
  def export(self):
   if not self.result:raise ValueError("Execute um estudo")

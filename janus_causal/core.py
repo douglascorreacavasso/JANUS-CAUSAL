@@ -175,10 +175,23 @@ def analyze(p,rows,seed):
   out["p_randomization"]=permutation_ind(a,b,p.resamples,Random(seed^0x91C2));out["p_method"]="permutação bilateral de rótulos, tamanhos preservados"
   return done("randomized_estimate","Identificação limitada ao mecanismo de geração declarado.")
  raise ValueError("Desenho não admitido")
+def replication_check(primary, replication):
+ # A descriptive comparison only; overlap is not a formal test of agreement.
+ # In particular, no numerical comparison of unidentified/degenerate estimates.
+ allowed={"randomized_estimate","paired_estimate","conditional_estimate"}
+ def usable(r):
+  if r.get("status") not in allowed:return False
+  i=r.get("interval95");e=r.get("estimate")
+  return type(e) in (int,float) and math.isfinite(e) and type(i) is list and len(i)==2 and all(type(x) in (int,float) and math.isfinite(x) for x in i) and i[0]<=i[1]
+ body={"schema":"janus.synthetic-replication-check/1","primary_receipt_sha":primary["receipt_sha"],"replication_receipt_sha":replication["receipt_sha"],"state":"HOLD_not_comparable","estimate_difference":None,"interval_overlap":None,"sign_agreement":None,"both_intervals_cover_injected_effect":None,"empirical_validation":False,"external_generalization":False,"formal_agreement_test":False}
+ if primary.get("protocol_sha")==replication.get("protocol_sha") and primary.get("seed")!=replication.get("seed") and primary.get("synthetic") is True and replication.get("synthetic") is True and primary.get("injected_effect")==replication.get("injected_effect") and usable(primary) and usable(replication):
+  a,b=primary["interval95"],replication["interval95"];x,y=primary["estimate"],replication["estimate"]
+  body.update(state="descriptive_only",estimate_difference=y-x,interval_overlap=max(a[0],b[0])<=min(a[1],b[1]),sign_agreement=((x>0)-(x<0))==((y>0)-(y<0)),both_intervals_cover_injected_effect=a[0]<=primary["injected_effect"]<=a[1] and b[0]<=replication["injected_effect"]<=b[1])
+ return {**body,"receipt_sha":digest(body)}
 def run_study(p):
  p.validate();a=generate_envelope(p,p.seed);b=generate_envelope(p,p.replication_seed)
  train=analyze_envelope(p,a);rep=analyze_envelope(p,b)
- out={"schema":"janus.study-receipt/1","program_id":PROGRAM_ID,"dgp_version":DGP_VERSION,"protocol":asdict(p),"protocol_sha":p.identity(),"primary":train,"replication":rep,"replication_independent":True,"replication_scope":"Distinct predeclared PRNG seeds under same synthetic DGP, not independent empirical evidence or OOD validation.","generator_receipts":{"primary":a["receipt_sha"],"replication":b["receipt_sha"]},"dag":dag(p),"intervention_oracle":{"primary":intervention_truth(p,p.seed),"replication":intervention_truth(p,p.replication_seed)},"transfer_gate":transfer_gate(p,p),"same_protocol":train["protocol_sha"]==rep["protocol_sha"],"proof_scope":"simulacao sintetica; nenhuma conclusao causal externa"}
+ out={"schema":"janus.study-receipt/1","program_id":PROGRAM_ID,"dgp_version":DGP_VERSION,"protocol":asdict(p),"protocol_sha":p.identity(),"primary":train,"replication":rep,"replication_independent":True,"replication_scope":"Distinct predeclared PRNG seeds under same synthetic DGP, not independent empirical evidence or OOD validation.","generator_receipts":{"primary":a["receipt_sha"],"replication":b["receipt_sha"]},"dag":dag(p),"intervention_oracle":{"primary":intervention_truth(p,p.seed),"replication":intervention_truth(p,p.replication_seed)},"transfer_gate":transfer_gate(p,p),"replication_check":replication_check(train,rep),"same_protocol":train["protocol_sha"]==rep["protocol_sha"],"proof_scope":"simulacao sintetica; nenhuma conclusao causal externa"}
  return {**out,"receipt_sha":digest(out)}
 def verify_study(p,result,replay=True):
  p.validate()
@@ -187,5 +200,7 @@ def verify_study(p,result,replay=True):
   body={k:v for k,v in result.items() if k!="receipt_sha"}
   if result.get("receipt_sha")!=digest(body) or result.get("protocol_sha")!=p.identity() or result.get("dgp_version")!=DGP_VERSION or canonical(result.get("protocol"))!=canonical(asdict(p)):return False
   if any(result[k]["receipt_sha"]!=digest({x:y for x,y in result[k].items() if x!="receipt_sha"}) or result[k]["protocol_sha"]!=p.identity() or result[k]["seed"]!=seed for k,seed in (("primary",p.seed),("replication",p.replication_seed))):return False
+  if canonical(result["replication_check"])!=canonical(replication_check(result["primary"],result["replication"])):return False
+  if canonical(result["dag"])!=canonical(dag(p)) or canonical(result["transfer_gate"])!=canonical(transfer_gate(p,p)):return False
   return canonical(result)==canonical(run_study(p)) if replay else True
  except (KeyError,TypeError,ValueError,OverflowError):return False
